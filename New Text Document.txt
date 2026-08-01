@@ -1,0 +1,479 @@
+Here is the complete project setup from the beginning to the current point. You can copy this into a new chat tomorrow and continue from there.
+
+# Big Data Project Docker + Hadoop + Spark + Jupyter Setup
+
+## Project goal
+
+Create a team environment where everyone can run the same Big Data project:
+
+* Hadoop HDFS for storing the dataset
+* Spark for processing
+* PySpark for analysis
+* Jupyter Notebook for development
+* Docker Compose so every team member can run the same setup
+
+Dataset:
+
+```text
+US_Accidents_March23.csv
+```
+
+---
+
+# 1. Create project folder
+
+Create:
+
+```text
+bigdata-project
+```
+
+Structure:
+
+```text
+bigdata-project
+│
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+│
+├── data
+│   └── US_Accidents_March23.csv
+│
+├── notebooks
+│   └── US_Accidents_Analysis.ipynb
+│
+└── hadoop
+```
+
+---
+
+# 2. Install requirements on Windows
+
+Check:
+
+```cmd
+docker --version
+```
+
+Expected:
+
+```text
+Docker version ...
+```
+
+Check:
+
+```cmd
+docker compose version
+```
+
+Expected:
+
+```text
+Docker Compose version ...
+```
+
+---
+
+# 3. Create Dockerfile
+
+File:
+
+```text
+Dockerfile
+```
+
+Content:
+
+```dockerfile
+FROM jupyter/pyspark-notebook:latest
+
+USER root
+
+RUN pip install pandas matplotlib seaborn scikit-learn
+
+USER jovyan
+```
+
+Important:
+
+The filename must be exactly:
+
+```text
+Dockerfile
+```
+
+NOT:
+
+```text
+Dockerfile.txt
+```
+
+---
+
+# 4. Create requirements.txt
+
+Content:
+
+```text
+pandas
+matplotlib
+seaborn
+scikit-learn
+```
+
+---
+
+# 5. Create docker-compose.yml
+
+Current version:
+
+```yaml
+services:
+
+  namenode:
+    image: bde2020/hadoop-namenode:2.0.0-hadoop3.2.1-java8
+    container_name: bigdata-namenode
+    ports:
+      - "9870:9870"
+      - "9000:9000"
+    environment:
+      - CLUSTER_NAME=test
+    volumes:
+      - hadoop_namenode:/hadoop/dfs/name
+      - ./data:/data
+
+
+  datanode:
+    image: bde2020/hadoop-datanode:2.0.0-hadoop3.2.1-java8
+    container_name: bigdata-datanode
+    depends_on:
+      - namenode
+    environment:
+      - SERVICE_PRECONDITION=bigdata-namenode:9870
+      - CORE_CONF_fs_defaultFS=hdfs://bigdata-namenode:9000
+    volumes:
+      - hadoop_datanode:/hadoop/dfs/data
+
+
+  spark:
+    build: .
+    container_name: bigdata-spark-jupyter
+    ports:
+      - "8888:8888"
+      - "4040:4040"
+    depends_on:
+      - namenode
+      - datanode
+    volumes:
+      - ./notebooks:/home/jovyan/work
+      - ./data:/home/jovyan/data
+
+
+volumes:
+
+  hadoop_namenode:
+
+  hadoop_datanode:
+```
+
+---
+
+# 6. Build Docker image
+
+Inside:
+
+```cmd
+cd C:\Users\CM\OneDrive\Desktop\bigdata-project
+```
+
+Run:
+
+```cmd
+docker compose build
+```
+
+Successful result:
+
+```text
+bigdata-project-spark Built
+```
+
+---
+
+# 7. Start containers
+
+Run:
+
+```cmd
+docker compose up -d
+```
+
+Check:
+
+```cmd
+docker ps
+```
+
+Expected:
+
+```text
+bigdata-namenode
+bigdata-datanode
+bigdata-spark-jupyter
+```
+
+---
+
+# 8. Open Jupyter
+
+Browser:
+
+```text
+http://localhost:8888
+```
+
+Your notebook folder:
+
+```text
+work/
+```
+
+contains:
+
+```text
+US_Accidents_Analysis.ipynb
+```
+
+---
+
+# 9. Hadoop HDFS setup
+
+Enter NameNode:
+
+```cmd
+docker exec -it bigdata-namenode bash
+```
+
+Check Hadoop:
+
+```bash
+hdfs dfsadmin -report
+```
+
+Expected:
+
+```text
+Live datanodes (1)
+```
+
+---
+
+# 10. Upload dataset to HDFS
+
+Copy dataset into NameNode:
+
+From Windows:
+
+```cmd
+docker cp data/US_Accidents_March23.csv bigdata-namenode:/tmp/
+```
+
+Enter NameNode:
+
+```cmd
+docker exec -it bigdata-namenode bash
+```
+
+Create folder:
+
+```bash
+hdfs dfs -mkdir -p /dataset
+```
+
+Upload:
+
+```bash
+hdfs dfs -put /tmp/US_Accidents_March23.csv /dataset/
+```
+
+Check:
+
+```bash
+hdfs dfs -ls /dataset
+```
+
+Expected:
+
+```text
+/dataset/US_Accidents_March23.csv
+```
+
+---
+
+# 11. PySpark notebook connection
+
+In Jupyter:
+
+```python
+from pyspark.sql import SparkSession
+
+spark = SparkSession.builder \
+    .appName("US Accidents Analysis") \
+    .getOrCreate()
+```
+
+Load data:
+
+```python
+df = spark.read.csv(
+    "hdfs://bigdata-namenode:9000/dataset/US_Accidents_March23.csv",
+    header=True,
+    inferSchema=True
+)
+```
+
+Test:
+
+```python
+df.show(5)
+```
+
+---
+
+# 12. Project phases
+
+## Phase 1 — Data Loading
+
+* Load CSV
+* Print schema
+* Count rows
+
+Examples:
+
+```python
+df.printSchema()
+
+df.count()
+```
+
+---
+
+## Phase 2 — Data Exploration
+
+Analyze:
+
+* Accident distribution by state
+* Severity distribution
+* Weather conditions
+* Time patterns
+
+Examples:
+
+```python
+df.groupBy("State").count().show()
+```
+
+---
+
+## Phase 3 — Data Cleaning
+
+Tasks:
+
+* Remove unnecessary columns
+* Handle missing values
+* Remove duplicates
+* Convert dates
+
+---
+
+## Phase 4 — Feature Engineering
+
+Create features:
+
+* Accident duration
+* Hour
+* Day
+* Month
+* Weather indicators
+
+---
+
+## Phase 5 — Machine Learning Prediction
+
+Target:
+
+```text
+Severity
+```
+
+Models:
+
+* Logistic Regression
+* Random Forest
+* Decision Tree
+* GBTClassifier
+
+Example:
+
+```python
+from pyspark.ml.classification import RandomForestClassifier
+```
+
+---
+
+## Phase 6 — Evaluation
+
+Metrics:
+
+* Accuracy
+* Precision
+* Recall
+* F1-score
+
+---
+
+# Current problem to continue tomorrow
+
+Current status:
+
+✅ Docker installed
+✅ Project created
+✅ Spark/Jupyter running
+✅ Hadoop containers running
+✅ Dataset available
+
+Remaining issue:
+
+❌ DataNode is running but not registering with NameNode
+
+Current check:
+
+```bash
+hdfs dfsadmin -report
+```
+
+shows:
+
+```text
+Configured Capacity: 0
+```
+
+Need to fix Hadoop DataNode connection.
+
+First thing tomorrow:
+
+Run:
+
+```cmd
+docker logs bigdata-datanode
+```
+
+and check why DataNode is not joining NameNode.
+
+---
+
+Copy this message into the new chat tomorrow and continue from:
+
+**"My DataNode is running but hdfs dfsadmin -report shows 0 datanodes."**
